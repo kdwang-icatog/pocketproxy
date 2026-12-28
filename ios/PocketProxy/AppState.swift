@@ -3,7 +3,9 @@ import UIKit
 
 @MainActor
 final class AppState: ObservableObject {
-    @Published var running = false
+    @Published var running = false {
+        didSet { if running != oldValue { applyKeepAlive() } }
+    }
     @Published var port: String
     @Published var addresses: [NetInfo.Address] = []
     @Published var stats = ProxyServer.Stats()
@@ -18,7 +20,7 @@ final class AppState: ObservableObject {
         didSet { UserDefaults.standard.set(locationKeepAlive, forKey: "location"); applyKeepAlive() }
     }
     @Published var screenOn: Bool {
-        didSet { UserDefaults.standard.set(screenOn, forKey: "screenOn"); UIApplication.shared.isIdleTimerDisabled = screenOn }
+        didSet { UserDefaults.standard.set(screenOn, forKey: "screenOn"); applyKeepAlive() }
     }
 
     let server = ProxyServer()
@@ -38,8 +40,6 @@ final class AppState: ObservableObject {
         server.onEvent = { [weak self] m in Task { @MainActor in self?.add(m) } }
         keep.onEvent = { [weak self] m in Task { @MainActor in self?.add(m) } }
         add("口袋代理 \(Self.version) 启动")
-        UIApplication.shared.isIdleTimerDisabled = screenOn
-        applyKeepAlive()
         start()
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
@@ -79,13 +79,14 @@ final class AppState: ObservableObject {
             add("回到前台,代理端口已失效,重新打开")
             start()
         }
-        if audioKeepAlive && !keep.audioOn { keep.startAudio() }
         refresh()
+        if running && audioKeepAlive && !keep.audioOn { keep.startAudio() }
     }
 
     func applyKeepAlive() {
-        if audioKeepAlive { keep.startAudio() } else { keep.stopAudio() }
-        if locationKeepAlive { keep.startLocation() } else { keep.stopLocation() }
+        UIApplication.shared.isIdleTimerDisabled = running && screenOn
+        if running && audioKeepAlive { keep.startAudio() } else { keep.stopAudio() }
+        if running && locationKeepAlive { keep.startLocation() } else { keep.stopLocation() }
     }
 
     func refresh() {

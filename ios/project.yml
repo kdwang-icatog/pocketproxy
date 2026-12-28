@@ -14,14 +14,14 @@ targets:
       path: PocketProxy/Info.plist
       properties:
         CFBundleDisplayName: 口袋代理
-        CFBundleShortVersionString: "0.1.0"
-        CFBundleVersion: "1"
+        CFBundleShortVersionString: "0.1.1"
+        CFBundleVersion: "2"
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIBackgroundModes: [audio, location]
         NSLocalNetworkUsageDescription: '口袋代理要在局域网里提供代理服务,让连着同一 Wi-Fi 或本机热点的电脑能连进来。'
-        NSLocationWhenInUseUsageDescription: '只在你打开"定位保活"时使用:iOS 只有在 App 使用定位时才允许它在后台一直运行,口袋代理借此在你切到别的 App 或锁屏后继续提供代理。位置不保存、不上传。'
-        NSLocationAlwaysAndWhenInUseUsageDescription: '只在你打开"定位保活"时使用:iOS 只有在 App 使用定位时才允许它在后台一直运行,口袋代理借此在你切到别的 App 或锁屏后继续提供代理。位置不保存、不上传。'
+        NSLocationWhenInUseUsageDescription: '你已开启定位保活。代理运行时会持续接收位置更新，帮助切换 App 或锁屏后保持连接。位置不会保存或上传。'
+        NSLocationAlwaysAndWhenInUseUsageDescription: '允许后台定位后，代理运行时即使锁屏也会持续接收位置更新，帮助保持连接。停止代理或关闭定位保活即可停止定位。位置不会保存或上传。'
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.pocketproxy.app

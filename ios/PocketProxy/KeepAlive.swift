@@ -21,7 +21,12 @@ final class KeepAlive: NSObject, CLLocationManagerDelegate {
         if let fmt = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 2) {
             engine.connect(player, to: engine.mainMixerNode, format: fmt)
             if let b = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: 44100) {
-                b.frameLength = 44100  // 新建的缓冲区全是 0,就是一秒静音
+                b.frameLength = b.frameCapacity
+                for channel in UnsafeMutableAudioBufferListPointer(b.mutableAudioBufferList) {
+                    if let data = channel.mData {
+                        memset(data, 0, Int(channel.mDataByteSize))
+                    }
+                }
                 silence = b
             }
         }
@@ -30,11 +35,12 @@ final class KeepAlive: NSObject, CLLocationManagerDelegate {
         nc.addObserver(self, selector: #selector(mediaReset), name: AVAudioSession.mediaServicesWereResetNotification, object: nil)
     }
 
-    var audioOn: Bool { wantAudio && engine.isRunning }
+    var audioOn: Bool { wantAudio && engine.isRunning && player.isPlaying }
 
     // MARK: 静音音频
 
     func startAudio() {
+        guard !audioOn, let buffer = silence else { return }
         wantAudio = true
         do {
             let s = AVAudioSession.sharedInstance()
@@ -42,7 +48,7 @@ final class KeepAlive: NSObject, CLLocationManagerDelegate {
             try s.setActive(true)
             if !engine.isRunning { try engine.start() }
             player.stop()
-            if let b = silence { player.scheduleBuffer(b, at: nil, options: .loops) }
+            player.scheduleBuffer(buffer, at: nil, options: .loops)
             player.play()
             onEvent?("静音音频保活已开启")
         } catch {
@@ -64,19 +70,27 @@ final class KeepAlive: NSObject, CLLocationManagerDelegate {
               let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
         if type == .began {
             onEvent?("静音音频被打断(来电、闹钟等),结束后自动恢复")
-        } else if wantAudio {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.startAudio() }
+        } else {
+            resumeAudioIfNeeded()
         }
     }
 
     @objc private func mediaReset() {
-        guard wantAudio else { return }
-        DispatchQueue.main.async { [weak self] in self?.startAudio() }
+        resumeAudioIfNeeded()
+    }
+
+    private func resumeAudioIfNeeded() {
+        // 来电结束到恢复播放之间，用户可能已经停掉了代理。
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            guard let self, self.wantAudio else { return }
+            self.startAudio()
+        }
     }
 
     // MARK: 定位(可选)
 
     func startLocation() {
+        guard !wantLocation else { return }
         wantLocation = true
         location.desiredAccuracy = kCLLocationAccuracyThreeKilometers  // 只要能保持运行,精度越低越省电
         location.pausesLocationUpdatesAutomatically = false
@@ -92,6 +106,7 @@ final class KeepAlive: NSObject, CLLocationManagerDelegate {
     func stopLocation() {
         guard wantLocation else { return }
         wantLocation = false
+        lastLocationAt = nil
         location.stopUpdatingLocation()
         location.allowsBackgroundLocationUpdates = false
         onEvent?("定位保活已关闭")
@@ -109,6 +124,7 @@ final class KeepAlive: NSObject, CLLocationManagerDelegate {
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard wantLocation else { return }
         lastLocationAt = Date()  // 只记时间,位置本身不保存
     }
 
